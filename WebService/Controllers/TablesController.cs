@@ -1,5 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 
 namespace WebService.Controllers
 {
@@ -7,21 +7,26 @@ namespace WebService.Controllers
     [ApiController]
     public class TablesController : ControllerBase
     {
-        private readonly string _dbPath;
+        private readonly string _connStr;
 
-        public TablesController()
+        public TablesController(IConfiguration configuration)
         {
-            _dbPath = Path.Combine(AppContext.BaseDirectory, "data.db");
+            _connStr = configuration.GetConnectionString("DataDb")!;
         }
 
         [HttpGet]
         public IActionResult GetTables()
         {
             var tables = new List<string>();
-            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            using var connection = new NpgsqlConnection(_connStr);
             connection.Open();
             var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;";
+            cmd.CommandText = @"
+                SELECT table_name 
+                FROM information_schema.tables 
+                WHERE table_schema = 'public' 
+                AND table_type = 'BASE TABLE'
+                ORDER BY table_name;";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -34,7 +39,7 @@ namespace WebService.Controllers
         public IActionResult GetTableData(string tableName)
         {
             var rows = new List<Dictionary<string, object?>>();
-            using var connection = new SqliteConnection($"Data Source={_dbPath}");
+            using var connection = new NpgsqlConnection(_connStr);
             connection.Open();
             var cmd = connection.CreateCommand();
             cmd.CommandText = $"SELECT * FROM \"{tableName}\" LIMIT 100;";
